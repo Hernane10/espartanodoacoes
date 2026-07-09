@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Espartano Doações</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        espartano: '#f1f5f9',
+                        doada: '#16a34a',
+                        recebida: '#dc2626',
+                        alerta: '#f59e0b',
+                        neutro: '#64748b',
+                        fundo: '#ffffff',
+                        cartao: '#f8fafc',
+                        borda: '#e2e8f0',
+                        texto: '#0f172a',
+                        textoClaro: '#475569'
+                    },
+                    fontFamily: {
+                        sans: ['Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .conteudo-aba { display: none; }
+            .conteudo-aba.ativo { display: block; animation: aparecer 0.3s ease; }
+            @keyframes aparecer { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+            .linha-verde { background: rgba(22, 163, 74, 0.12); }
+            .linha-amarela { background: rgba(245, 158, 11, 0.15); }
+            .linha-vermelha { background: rgba(220, 38, 38, 0.12); }
+            .nome-top10 { color: #ca8a04; font-weight: bold; }
+            .nome-ultimos10 { color: #b91c1c; font-weight: bold; }
+            .adv-verde { border-left: 4px solid #16a34a; background: rgba(22, 163, 74, 0.08); }
+            .adv-amarela { border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+            .adv-vermelha { border-left: 4px solid #dc2626; background: rgba(220, 38, 38, 0.08); }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-white to-espartano min-h-screen text-texto p-4 md:p-6">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Cabeçalho -->
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-amber-600 mb-2 drop-shadow-[0_0_8px_rgba(245,158,11,0.3)]">
+                ⚔️ Espartano Doações
+            </h1>
+            <p class="text-textoClaro">Controle completo de doações, ranking e advertências</p>
+        </header>
+
+        <!-- Área de Cadastro -->
+        <div class="bg-cartao p-4 rounded-xl shadow-md border border-borda mb-6">
+            <h3 class="text-lg font-semibold text-amber-700 mb-3">➕ Adicionar Novo Membro</h3>
+            <div class="flex flex-wrap gap-3 items-center">
+                <input type="text" id="nomeMembro" placeholder="Nome do membro" 
+                       class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-white border border-borda focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <input type="number" id="doadasMembro" min="0" placeholder="Cartas Doadas" 
+                       class="w-[140px] px-3 py-2 rounded-lg bg-white border border-borda focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <input type="number" id="recebidasMembro" min="0" placeholder="Cartas Recebidas" 
+                       class="w-[140px] px-3 py-2 rounded-lg bg-white border border-borda focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <button onclick="adicionarMembro()" 
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium text-white transition">
+                    Adicionar
+                </button>
+                <button onclick="exportarExcel()" 
+                        class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg font-medium text-white transition">
+                    📥 Exportar Excel
+                </button>
+                <button onclick="limparTudo()" 
+                        class="px-4 py-2 bg-slate-500 hover:bg-slate-600 rounded-lg font-medium text-white transition">
+                    Limpar Tudo
+                </button>
+            </div>
+        </div>
+
+        <!-- Abas -->
+        <div class="flex gap-2 border-b border-borda mb-4 overflow-x-auto pb-1">
+            <button onclick="abrirAba('doacoes')" id="aba-doacoes" 
+                    class="px-4 py-2 rounded-t-lg bg-slate-200 text-texto hover:bg-slate-300 transition">📊 Doações</button>
+            <button onclick="abrirAba('ranking')" id="aba-ranking" 
+                    class="px-4 py-2 rounded-t-lg bg-slate-100 text-texto hover:bg-slate-200 transition">🏆 Ranking</button>
+            <button onclick="abrirAba('historico')" id="aba-historico" 
+                    class="px-4 py-2 rounded-t-lg bg-slate-100 text-texto hover:bg-slate-200 transition">📜 Histórico</button>
+            <button onclick="abrirAba('advertencias')" id="aba-advertencias" 
+                    class="px-4 py-2 rounded-t-lg bg-slate-100 text-texto hover:bg-slate-200 transition">⚠️ Advertências</button>
+        </div>
+
+        <!-- Conteúdo Aba Doações -->
+        <div id="conteudo-doacoes" class="conteudo-aba ativo">
+            <div id="resultado" class="space-y-4"></div>
+        </div>
+
+        <!-- Conteúdo Aba Ranking -->
+        <div id="conteudo-ranking" class="conteudo-aba">
+            <div class="bg-cartao p-5 rounded-xl shadow-md border border-borda">
+                <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+                    <h3 class="text-xl font-semibold text-amber-700">🏆 Ranking por Saldo</h3>
+                    <div class="text-sm text-textoClaro">
+                        <span class="text-amber-600 font-bold">● Top 10</span> | 
+                        <span class="text-red-600 font-bold">● Últimos 10</span>
+                    </div>
+                </div>
+                <div id="listaRanking" class="overflow-x-auto">
+                    <p class="text-textoClaro text-center py-8">Nenhum membro cadastrado para gerar o ranking.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Conteúdo Aba Histórico -->
+        <div id="conteudo-historico" class="conteudo-aba">
+            <div class="bg-cartao p-5 rounded-xl shadow-md border border-borda">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold text-amber-700">📜 Registro de Ações</h3>
+                    <button onclick="limparTodoHistorico()" class="px-3 py-1 bg-red-600 hover:bg-red-700 rounded text-sm text-white">
+                        🧹 Limpar Todo Histórico
+                    </button>
+                </div>
+                <ul id="listaHistorico" class="list-none space-y-2 max-h-[450px] overflow-y-auto pr-2">
+                    <li class="text-textoClaro text-center py-4">Nenhum registro ainda.</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Conteúdo Aba Advertências -->
+        <div id="conteudo-advertencias" class="conteudo-aba">
+            <div class="bg-cartao p-5 rounded-xl shadow-md border border-borda">
+                <h3 class="text-xl font-semibold text-amber-700 mb-4">⚠️ Advertências - Mais de 50% Recebido</h3>
+                <div id="listaAdvertencias" class="space-y-4 max-h-[500px] overflow-y-auto pr-2">
+                    <p class="text-textoClaro text-center py-6">Nenhuma advertência registrada.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dados salvos
+        let membros = JSON.parse(localStorage.getItem('espartano_membros')) || [];
+        let historico = JSON.parse(localStorage.getItem('espartano_historico')) || [];
+        let advertencias = JSON.parse(localStorage.getItem('espartano_advertencias')) || [];
+        let marcacoes = JSON.parse(localStorage.getItem('espartano_marcacoes')) || {};
+        let mensagens = JSON.parse(localStorage.getItem('espartano_mensagens')) || {};
+
+        // Inicializa telas
+        montarTabela();
+        montarRanking();
+        atualizarAbaHistorico();
+        atualizarAbaAdvertencias();
+
+        // ------------------ FUNÇÕES GERAIS ------------------
+        function abrirAba(nome) {
+            document.querySelectorAll('.conteudo-aba').forEach(aba => aba.classList.remove('ativo'));
+            document.getElementById(`conteudo-${nome}`).classList.add('ativo');
+            document.querySelectorAll('button[id^="aba-"]').forEach(btn => btn.classList.remove('bg-slate-200', 'text-white', 'font-medium'));
+            document.getElementById(`aba-${nome}`).classList.add('bg-slate-200', 'font-medium');
+        }
+
+        function gerarId() {
+            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        }
+
+        function adicionarMembro() {
+            const nome = document.getElementById("nomeMembro").value.trim();
+            const doadas = parseInt(document.getElementById("doadasMembro").value) || 0;
+            const recebidas = parseInt(document.getElementById("recebidasMembro").value) || 0;
+
+            if (!nome) {
+                alert("Digite o nome do membro!");
+                return;
+            }
+
+            const novoMembro = {
+                id: gerarId(),
+                nome: nome,
+                doadas: doadas,
+                recebidas: recebidas
+            };
+
+            membros.push(novoMembro);
+            salvarDados();
+            montarTabela();
+            montarRanking();
+            registrarHistorico(`Membro cadastrado: ${nome}`);
+
+            // Limpa campos
+            document.getElementById("nomeMembro").value = "";
+            document.getElementById("doadasMembro").value = "";
+            document.getElementById("recebidasMembro").value = "";
+        }
+
+        function atualizarValores(id) {
+            const doadas = parseInt(document.getElementById(`doadas-${id}`).value) || 0;
+            const recebidas = parseInt(document.getElementById(`recebidas-${id}`).value) || 0;
+
+            const index = membros.findIndex(m => m.id === id);
+            if (index !== -1) {
+                membros[index].doadas = doadas;
+                membros[index].recebidas = recebidas;
+                salvarDados();
+                montarTabela();
+                montarRanking();
+                registrarHistorico(`Valores atualizados: ${membros[index].nome}`);
+            }
+        }
+
+        function montarTabela() {
+            const area = document.getElementById("resultado");
+            if (!membros.length) {
+                area.innerHTML = `<div class="bg-cartao p-8 rounded-xl text-center text-textoClaro border border-borda">
+                    📋 Nenhum membro cadastrado ainda.<br>Preencha os dados acima e clique em Adicionar.
+                </div>`;
+                return;
+            }
+
+            const totalDoadas = membros.reduce((t, m) => t + m.doadas, 0);
+            const totalRecebidas = membros.reduce((t, m) => t + m.recebidas, 0);
+            const saldoGeral = totalDoadas - totalRecebidas;
+
+            let html = `
+            <div class="bg-cartao p-4 rounded-xl mb-4 border border-borda">
+                <p class="text-lg font-medium">
+                    Total Geral: <span class="text-doada font-bold">${totalDoadas}</span> doadas | 
+                    <span class="text-recebida font-bold">${totalRecebidas}</span> recebidas | 
+                    Saldo: <span class="${saldoGeral >= 0 ? 'text-doada' : 'text-recebida'} font-bold">${saldoGeral >= 0 ? '+' : ''}${saldoGeral}</span>
+                </p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-slate-200">
+                            <th class="p-3 text-left border border-borda">Membro</th>
+                            <th class="p-3 text-center border border-borda">Cartas Doadas</th>
+                            <th class="p-3 text-center border border-borda">% Doadas</th>
+                            <th class="p-3 text-center border border-borda">Cartas Recebidas</th>
+                            <th class="p-3 text-center border border-borda">% Recebidas</th>
+                            <th class="p-3 text-center border border-borda">Saldo</th>
+                            <th class="p-3 text-center border border-borda">Cor Destaque</th>
+                            <th class="p-3 text-left border border-borda">Mensagem / Resposta</th>
+                            <th class="p-3 text-center border border-borda">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+
+            membros.forEach(membro => {
+                const doadas = membro.doadas || 0;
+                const recebidas = membro.recebidas || 0;
+                const saldo = doadas - recebidas;
+                const totalMov = doadas + recebidas;
+                const percDoada = totalMov ? ((doadas / totalMov) * 100).toFixed(1) : 0;
+                const percRecebida = totalMov ? ((recebidas / totalMov) * 100).toFixed(1) : 0;
+                const alerta = percRecebida > 50;
+                const corLinha = marcacoes[membro.id] || "";
+
+                if (alerta) {
+                    const existe = advertencias.find(a => a.id === membro.id);
+                    if (!existe) {
+                        advertencias.push({
+                            id: membro.id,
+                            nome: membro.nome,
+                            perc: percRecebida,
+                            data: new Date().toLocaleString(),
+                            cor: "adv-vermelha",
+                            comentario: ""
+                        });
+                        salvarDados();
+                        atualizarAbaAdvertencias();
+                    } else if (existe.perc !== percRecebida) {
+                        existe.perc = percRecebida;
+                        salvarDados();
+                        atualizarAbaAdvertencias();
+                    }
+                }
+
+                html += `
+                <tr class="hover:bg-slate-100 transition ${corLinha}">
+                    <td class="p-3 font-medium border border-borda">${membro.nome}</td>
+                    <td class="p-3 text-center border border-borda">
+                        <input type="number" id="doadas-${membro.id}" value="${doadas}" min="0" 
+                               onchange="atualizarValores('${membro.id}')"
+                               class="w-20 px-2 py-1 rounded bg-white border border-borda text-center text-doada font-bold">
+                    </td>
+                    <td class="p-3 text-center border border-borda text-doada font-medium">${percDoada}%</td>
+                    <td class="p-3 text-center border border-borda ${alerta ? 'animate-pulse' : ''}">
+                        <input type="number" id="recebidas-${membro.id}" value="${recebidas}" min="0" 
+                               onchange="atualizarValores('${membro.id}')"
+                               class="w-20 px-2 py-1 rounded bg-white border border-borda text-center text-recebida font-bold">
+                        ${alerta ? '<div class="text-xs text-amber-600 mt-1">⚠️ > 50%</div>' : ''}
+                    </td>
+                    <td class="p-3 text-center border border-borda text-recebida font-medium">${percRecebida}%</td>
+                    <td class="p-3 text-center border border-borda font-bold ${saldo >= 0 ? 'text-doada' : 'text-recebida'}">
+                        ${saldo >= 0 ? '+' : ''}${saldo}
+                    </td>
+                    <td class="p-3 text-center border border-borda space-x-1">
+                        <button onclick="marcar('${membro.id}', '')" class="w-6 h-6 rounded-full bg-slate-400 hover:opacity-80" title="Sem cor"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-verde')" class="w-6 h-6 rounded-full bg-doada hover:opacity-80" title="Verde"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-amarela')" class="w-6 h-6 rounded-full bg-alerta hover:opacity-80" title="Amarelo"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-vermelha')" class="w-6 h-6 rounded-full bg-recebida hover:opacity-80" title="Vermelho"></button>
+                    </td>
+                    <td class="p-3 border border-borda">
+                        <textarea id="msg-${membro.id}" rows="2" 
+                                  onchange="salvarMensagem('${membro.id}', this.value)"
+                                  placeholder="Escreva mensagem ou resposta..." 
+                                  class="w-full px-2 py-1 rounded bg-white border border-borda text-sm resize-none">${mensagens[membro.id] || ''}</textarea>
+                    </td>
+                    <td class="p-3 text-center border border-borda">
+                        <button onclick="removerMembro('${membro.id}')" class="px-2 py-1 bg-red-600 hover:bg-red-700 rounded text-xs text-white" title="Remover membro">Excluir</button>
+                    </td>
+                </tr>`;
+            });
+
+            html += `</tbody></table></div>`;
+            area.innerHTML = html;
+        }
+
+        // ------------------ FUNÇÃO RANKING ------------------
+        function montarRanking() {
+            const area = document.getElementById("listaRanking");
+            if (!membros.length) {
+                area.innerHTML = `<p class="text-textoClaro text-center py-8">Nenhum membro cadastrado para gerar o ranking.</p>`;
+                return;
+            }
+
+            // Ordena por SALDO: do maior positivo ao menor/mais negativo
+            const ranking = [...membros].sort((a, b) => (b.doadas - b.recebidas) - (a.doadas - a.recebidas));
+            const total = ranking.length;
+
+            let html = `
+            <table class="w-full border-collapse">
+                <thead>
+                    <tr class="bg-slate-200">
+                        <th class="p-3 text-center border border-borda">Posição</th>
+                        <th class="p-3 text-left border border-borda">Membro</th>
+                        <th class="p-3 text-center border border-borda">Cartas Doadas</th>
+                        <th class="p-3 text-center border border-borda">Cartas Recebidas</th>
+                        <th class="p-3 text-center border border-borda">Saldo</th>
+                        <th class="p-3 text-center border border-borda">Cor Destaque</th>
+                        <th class="p-3 text-center border border-borda">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+            ranking.forEach((membro, index) => {
+                const posicao = index + 1;
+                const doadas = membro.doadas || 0;
+                const recebidas = membro.recebidas || 0;
+                const saldo = doadas - recebidas;
+                const corLinha = marcacoes[membro.id] || "";
+
+                // Define cor do nome conforme posição
+                let classeNome = "";
+                if (!corLinha) {
+                    if (posicao <= 10) {
+                        classeNome = "nome-top10";
+                    } else if (posicao > total - 10) {
+                        classeNome = "nome-ultimos10";
+                    }
+                }
+
+                html += `
+                <tr class="hover:bg-slate-100 transition ${corLinha}">
+                    <td class="p-3 text-center font-bold border border-borda">${posicao}º</td>
+                    <td class="p-3 font-medium border border-borda ${classeNome}">${membro.nome}</td>
+                    <td class="p-3 text-center border border-borda text-doada font-bold">${doadas}</td>
+                    <td class="p-3 text-center border border-borda text-recebida font-bold">${recebidas}</td>
+                    <td class="p-3 text-center border border-borda font-bold ${saldo >= 0 ? 'text-doada' : 'text-recebida'}">
+                        ${saldo >= 0 ? '+' : ''}${saldo}
+                    </td>
+                    <td class="p-3 text-center border border-borda space-x-1">
+                        <button onclick="marcar('${membro.id}', '')" class="w-6 h-6 rounded-full bg-slate-400 hover:opacity-80" title="Sem cor"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-verde')" class="w-6 h-6 rounded-full bg-doada hover:opacity-80" title="Verde"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-amarela')" class="w-6 h-6 rounded-full bg-alerta hover:opacity-80" title="Amarelo"></button>
+                        <button onclick="marcar('${membro.id}', 'linha-vermelha')" class="w-6 h-6 rounded-full bg-recebida hover:opacity-80" title="Vermelho"></button>
+                    </td>
+                    <td class="p-3 text-center border border-borda">
+                        <button onclick="removerMembro('${membro.id}')" class="px-2 py-1 bg-red-600 hover:bg-red-700 rounded text-xs text-white" title="Remover membro">Limpar</button>
+                    </td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            area.innerHTML = html;
+        }
+
+        // ------------------ FUNÇÕES AUXILIARES ------------------
+        function marcar(id, classe) {
+            marcacoes[id] = classe;
+            salvarDados();
+            montarTabela();
+            montarRanking();
+            registrarHistorico(`Cor de destaque alterada para membro`);
+        }
+
+        function removerMembro(id) {
+            const membro = membros.find(m => m.id === id);
+            if (!confirm(`Deseja remover definitivamente ${membro.nome}?`)) return;
+
+            membros = membros.filter(m => m.id !== id);
+            delete marcacoes[id];
+            delete mensagens[id];
+            advertencias = advertencias.filter(a => a.id !== id);
+
+            salvarDados();
+            montarTabela();
+            montarRanking();
+            atualizarAbaAdvertencias();
+            registrarHistorico(`Membro removido: ${membro.nome}`);
+        }
+
+        function salvarMensagem(id, texto) {
+            mensagens[id] = texto;
+            salvarDados();
+        }
+
+        function registrarHistorico(texto) {
+            historico.unshift({ id: gerarId(), data: new Date().toLocaleString(), texto: texto });
+            if (historico.length > 60) historico.pop();
+            salvarDados();
+            atualizarAbaHistorico();
+        }
+
+        function atualizarAbaHistorico() {
+            const lista = document.getElementById("listaHistorico");
+            if (!historico.length) {
+                lista.innerHTML = `<li class="text-textoClaro text-center py-4">Nenhum registro ainda.</li>`;
+                return;
+            }
+            lista.innerHTML = historico.map(item => `
+                <li class="flex justify-between items-center bg-slate-100 p-2 rounded border border-borda">
+                    <span class="text-sm">[${item.data}] ${item.texto}</span>
+                    <button onclick="removerItemHistorico('${item.id}')" class="text-xs text-red-600 hover:text-red-700 font-medium" title="Remover este registro">✕</button>
+                </li>
+            `).join('');
+        }
+
+        function removerItemHistorico(id) {
+            historico = historico.filter(item => item.id !== id);
+            salvarDados();
+            atualizarAbaHistorico();
+        }
+
+        function limparTodoHistorico() {
+            if (!confirm("Deseja apagar TODOS os registros do histórico?")) return;
+            historico = [];
+            salvarDados();
+            atualizarAbaHistorico();
+        }
+
+        function atualizarAbaAdvertencias() {
+            const lista = document.getElementById("listaAdvertencias");
+            if (!advertencias.length) {
+                lista.innerHTML = `<p class="text-textoClaro text-center py-6">Nenhuma advertência registrada.</p>`;
+                return;
+            }
+
+            lista.innerHTML = advertencias.map(adv => `
+                <div class="p-4 rounded-lg border border-borda ${adv.cor || 'adv-vermelha'} transition-all">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                        <div>
+                            <h4 class="text-lg font-semibold text-texto">${adv.nome}</h4>
+                            <p class="text-sm text-textoClaro">Recebeu: <strong>${adv.perc}%</strong> | Data: ${adv.data}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="alterarCorAdv('${adv.id}', 'adv-verde')" class="w-7 h-7 rounded-full bg-doada hover:opacity-80" title="Marcar como Verde"></button>
+                            <button onclick="alterarCorAdv('${adv.id}', 'adv-amarela')" class="w-7 h-7 rounded-full bg-alerta hover:opacity-80" title="Marcar como Amarela"></button>
+                            <button onclick="alterarCorAdv('${adv.id}', 'adv-vermelha')" class="w-7 h-7 rounded-full bg-recebida hover:opacity-80" title="Marcar como Vermelha"></button>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <textarea rows="2" id="comentario-adv-${adv.id}" 
+                                  onchange="salvarComentarioAdv('${adv.id}', this.value)"
+                                  placeholder="Adicionar comentário ou observação..." 
+                                  class="w-full px-3 py-2 rounded bg-white border border-borda text-sm resize-none">${adv.comentario || ''}</textarea>
+                    </div>
+                    <div class="text-right">
+                        <button onclick="removerAdvertencia('${adv.id}')" class="px-3 py-1 bg-red-600 hover:bg-red-700 rounded text-sm font-medium text-white">
+                            Limpar / Remover Advertência
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function alterarCorAdv(id, novaCor) {
+            const adv = advertencias.find(a => a.id === id);
+            if (adv) {
+                adv.cor = novaCor;
+                salvarDados();
+                atualizarAbaAdvertencias();
+                registrarHistorico(`Cor da advertência alterada para ${novaCor.replace('adv-', '')}`);
+            }
+        }
+
+        function salvarComentarioAdv(id, texto) {
+            const adv = advertencias.find(a => a.id === id);
+            if (adv) {
+                adv.comentario = texto;
+                salvarDados();
+                registrarHistorico(`Comentário atualizado na advertência`);
+            }
+        }
+
+        function removerAdvertencia(id) {
+            if (!confirm("Deseja limpar/remover esta advertência?")) return;
+            advertencias = advertencias.filter(a => a.id !== id);
+            salvarDados();
+            atualizarAbaAdvertencias();
+            registrarHistorico(`Advertência removida`);
+        }
+
+        function exportarExcel() {
+            if (!membros.length) return alert("Adicione membros primeiro!");
+            const planilha = membros.map(m => {
+                const total = m.doadas + m.recebidas;
+                const saldo = m.doadas - m.recebidas;
+                return {
+                    "Membro": m.nome,
+                    "Cartas Doadas": m.doadas,
+                    "% Doadas": total ? ((m.doadas / total) * 100).toFixed(1) + "%" : "0%",
+                    "Cartas Recebidas": m.recebidas,
+                    "% Recebidas": total ? ((m.recebidas / total) * 100).toFixed(1) + "%" : "0%",
+                    "Saldo": saldo >= 0 ? "+" + saldo : saldo,
+                    "Observação": mensagens[m.id] || ""
+                };
+            });
+            const aba = XLSX.utils.json_to_sheet(planilha);
+            const livro = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(livro, aba, "Doações");
+            XLSX.writeFile(livro, `Espartano_Doacoes_${new Date().toLocaleDateString('pt-BR')}.xlsx`);
+            registrarHistorico("Lista exportada para Excel");
+        }
+
+        function limparTudo() {
+            if (!confirm("Deseja apagar TODOS os dados cadastrados? Essa ação não pode ser desfeita!")) return;
+            localStorage.clear();
+            membros = [];
+            historico = [];
+            advertencias = [];
+            marcacoes = {};
+            mensagens = {};
+            montarTabela();
+            montarRanking();
+            atualizarAbaHistorico();
+            atualizarAbaAdvertencias();
+        }
+
+        function salvarDados() {
+            localStorage.setItem('espartano_membros', JSON.stringify(membros));
+            localStorage.setItem('espartano_historico', JSON.stringify(historico));
+            localStorage.setItem('espartano_advertencias', JSON.stringify(advertencias));
+            localStorage.setItem('espartano_marcacoes', JSON.stringify(marcacoes));
+            localStorage.setItem('espartano_mensagens', JSON.stringify(mensagens));
+        }
+    </script>
+</body>
+</html>
